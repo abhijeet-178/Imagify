@@ -1,30 +1,27 @@
-import jwt from'jsonwebtoken'
+import jwt from 'jsonwebtoken';
 
+const userAuth = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
 
-const userAuth=async(req,res,next)=>{
-   const {token}=req.headers;
-
-   if(!token){
-    return res.json({success:false,message:'Not authorized.login again'})
-   }
-   try {
-    const tokenDecode=jwt.verify(token,process.env.JWT_SECRET);
-
-
-    if(tokenDecode.id){
-        // req.body = {userId:tokenDecode.id};
-        // console.log(req.body)
-        req.body = req.body || {};
-        req.body.userId = tokenDecode.id;
-    }
-    else{
-        return res.json({success:false,message:'Not Authorized.Login again'})
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, message: 'Not authorized. Login again' });
     }
 
-     next();
-   } catch (error) {
-    return res.json({success:false,message:error.message})
-   }
+    const token = authHeader.split(' ')[1];
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (!decoded.id) {
+      return res.status(401).json({ success: false, message: 'Not authorized. Login again' });
+    }
+
+    req.user = { id: decoded.id };
+    next();
+  } catch (error) {
+    console.error('JWT Error:', error.message);
+    return res.status(401).json({ success: false, message: 'Token invalid or expired' });
+  }
 };
 
 export default userAuth;

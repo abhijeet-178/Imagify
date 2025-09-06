@@ -7,10 +7,11 @@ import { toast } from 'react-toastify'
 import axios from 'axios'
 
 const BuyCredit = () => {
-  const {user,backendUrl,loadcreditsData,token,setShowLogin}=useContext(AppContext)
+  const {user,backendUrl,loadCreditsData,token,setShowLogin}=useContext(AppContext)
 
 
 const navigate=useNavigate()
+
 
 const initPay=async(order)=>{
     const options={
@@ -21,9 +22,31 @@ const initPay=async(order)=>{
       description:'credits payment',
       order_id:order.id,
       receipt:order.receipt,
-      handler:async(response)=>{
-        console.log(response);
-      }
+      handler: async (response) => {
+  try {
+    const { data } = await axios.post(
+      backendUrl + "/api/user/verify-razor",
+      response,
+      { headers: { Authorization: `Bearer ${token}` } } // ✅ correct header
+    );
+
+    if (data.success) {
+      await loadCreditsData(); // ✅ WAIT for credit update
+      toast.success("Credits Added");
+
+      // Optional: Delay navigation for better UX
+      setTimeout(() => {
+        navigate('/');
+      }, 300);
+    } else {
+      toast.error(data.message || "Something went wrong!");
+    }
+
+  } catch (error) {
+    toast.error(error.message || "Payment verification failed");
+  }
+}
+
     }
     const rzp=new window.Razorpay(options)
     console.log("Opening Razorpay");
@@ -32,21 +55,39 @@ const initPay=async(order)=>{
     
 }
 
- const paymentRazorpay = async(planId)=>{
-    try {
-      if(!user){
-        toast.error("You must be logged in to make a purchase.");
-        setShowLogin(true)
-      }
-      const {data} = await axios.post(backendUrl+'/api/user/pay-razor',{planId},{headers:{token}})
-     if(data.success){
-      console.log(initPay(data.order))
-     }
-    } catch (error) {
-      toast.error(error.message);
+ const paymentRazorpay = async (planId) => {
+  try {
+    if (!user) {
+      toast.error("You must be logged in to make a purchase.");
+      setShowLogin(true);
+      return;
     }
 
+    const { data } = await axios.post(
+      backendUrl + '/api/user/pay-razor',
+      { planId },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+      
+    );
+    
+
+
+    if (data.success) {
+      console.log("Opening Razorpay...");
+      initPay(data.order); // don’t log the function, just call it
+    }
+    console.log("Backend response:", data);
+
+  } catch (error) {
+    console.error("Payment error:", error);
+    toast.error(error.response?.data?.message || error.message);
   }
+};
+
 
   return (
     <motion.div 
@@ -72,7 +113,9 @@ const initPay=async(order)=>{
           <p className='mt-3 mb-1 font-semibold'>{item.id}</p>
           <p className='text-sm'>{item.desc}</p>
           <p className='mt-6'> <span className='text-3xl font-medium'>${item.price} </span>/{item.credits} credits</p>
-           <button onClick={()=>paymentRazorpay(item.id)} className='w-full bg-gray-800 text-white mt-8 text-sm rounded-md py-2.5 min-w-52 hover:bg-white/60 hover:text-black cursor-pointer'>{user ? 'Purchase' : 'Get Started'}</button>
+           <button onClick={
+            ()=>{
+              paymentRazorpay(item.id)}} className='w-full bg-gray-800 text-white mt-8 text-sm rounded-md py-2.5 min-w-52 hover:bg-white/60 hover:text-black cursor-pointer'>{user ? 'Purchase' : 'Get Started'}</button>
         </div>
         ))}
       </div>

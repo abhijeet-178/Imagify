@@ -15,33 +15,52 @@ const AppContextProvider = (props) => {
   const navigate = useNavigate();
 
   const loadCreditsData = async () => {
-    try {
-      const { data } = await axios.get(`${backendUrl}/api/user/credits`, { headers: { token } });
-      if (data.success) {
-        setCredits(data.credits);
-        setUser(data.user);
-      }
-    } catch (error) {
-      toast.error(error.message);
+  try {
+    const { data } = await axios.get(`${backendUrl}/api/user/credits`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    if (data.success) {
+      setCredits(data.credits);
+      setUser((prevUser) => ({
+        ...prevUser,
+        name: data.user.name, // keep name
+        creditBalance: data.credits // update credits properly
+      }));
     }
-  };
+  } catch (error) {
+    toast.error("Failed to load credits");
+    console.error("loadCreditsData error:", error.message);
+  }
+};
+
 
   const generateImage = async (prompt) => {
-    try {
-        const {data} =   await axios.post(backendUrl+'/api/image/generate-image',{prompt},{headers:{token}})
-        console.log({backendUrl})
-      if (data.success) {
-        loadCreditsData();
-        return data.resultImage;
-      } else {
-        toast.error(data.message);
-        loadCreditsData();
-        if (data.creditBalance === 0) navigate('/buy');
-      }
-    } catch (error) {
-      toast.error(error.message);
+  if (!prompt || prompt.trim() === "") {
+    toast.error("Prompt is required to generate an image.");
+    return;
+  }
+
+  try {
+    const { data } = await axios.post(
+      backendUrl + '/api/image/generate-image',
+      { prompt },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    if (data.success) {
+      loadCreditsData();
+      return data.resultImage;
+    } else {
+      toast.error(data.message || "Image generation failed");
+      loadCreditsData();
+      if (data.creditBalance === 0) navigate('/buy');
     }
-  };
+  } catch (error) {
+    toast.error(error.response?.data?.message || error.message);
+  }
+};
+
 
   const logout = () => {
     localStorage.removeItem('token');

@@ -1,8 +1,9 @@
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
 import userModel from '../models/userModel.js';
-import razorpay from 'razorpay'
+import Razorpay from 'razorpay'
 import transactionModel from '../models/transactionModel.js';
+
 
  export const registerUser = async (req,res)=>{
     try {
@@ -67,28 +68,40 @@ import transactionModel from '../models/transactionModel.js';
         })
     }
 }
-export const userCredits = async(req,res)=>{
-        try {
-            const {userId} = req.body;
-            const user = await userModel.findById(userId)
-            return res.json({
-                success:true,
-                credits:user.creditBalance,
-                user:{
-                    name:user.name
-                }
-            })
-        } catch (error) {
-            return res.json({
-                success:false,
-                message:error.message
-            })
-        }
-}
- const razorpayInstance = new razorpay({
+export const userCredits = async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ success: false, message: "No token provided" });
+
+    const token = authHeader.split(" ")[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded.id;
+
+    const user = await userModel.findById(userId);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    return res.json({
+      success: true,
+      credits: user.creditBalance,
+      user: {
+        name: user.name
+      }
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+ const razorpayInstance = new Razorpay({
     key_id:process.env.RAZORPAY_KEY_ID,
-    key_secret:process.env.RAZORPAY_KEY_SERCRET
+    key_secret: process.env.RAZORPAY_KEY_SECRET
 });
+console.log("Loaded RAZORPAY_KEY_ID:", process.env.RAZORPAY_KEY_ID);
+console.log("Loaded RAZORPAY_KEY_SECRET:", process.env.RAZORPAY_KEY_SECRET ? "******" : "NOT SET");
+console.log("Loaded CURRENCY:", process.env.CURRENCY);
 export const paymentRazorpay = async (req, res) => {
   try {
     console.log("Headers:", req.headers);
@@ -143,6 +156,41 @@ export const paymentRazorpay = async (req, res) => {
     const order = await razorpayInstance.orders.create(options);
     res.json({ success: true, order });
   } catch (error) {
+    console.error("paymentRazorpay error:", error);
     return res.json({ success: false, message: error.message });
   }
 };
+
+export const verifyPayment = async (req,res)=>{
+    try {
+        const {razorpay_order_id} = req.body;
+        const orderInfo = await razorpayInstance.orders.fetch(razorpay_order_id);
+        if(orderInfo.status === 'paid'){
+            const transactionData = await transactionModel.findById(orderInfo.receipt);
+            if(transactionData.payment){
+                return res.json({
+                    success:false,
+                    message:"Payment Failed"
+                })
+            }
+            const userData = await userModel.findById(transactionData.userId);
+            const creditBalance = userData.creditBalance+ transactionData.credits;
+            await userModel.findByIdAndUpdate(userData._id,{creditBalance});
+            await transactionModel.findByIdAndUpdate(transactionData._id,{payment:true});
+            res.json({
+                success:true,
+                message:"Credits added successfully"
+            })
+        }else{
+            res.json({
+                success:false,
+                message:"Payment Failed"
+            })
+        }
+    } catch (error) {
+        return res.json({
+            success:false,
+            message:error.message
+        })
+    }
+}
